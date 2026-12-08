@@ -1,0 +1,36 @@
+[general]
+name=CSV-import Artskart
+
+qgisMinimumVersion=4.0
+qgisMaximumVersion=4.99
+
+description=Import biodiversity data exported from Artskart 3 into QGIS.
+
+version=0.1.0
+
+author=Artsdatabanken
+email=artskart@artsdatabanken.no
+
+about=Artskart Import for QGIS imports biodiversity data exported from Artskart 3, the Norwegian species map service operated by Artsdatabanken. The plugin automatically detects geometry columns, separates point and polygon geometries into dedicated layers, applies default styling, and provides import statistics. Future versions will support GeoPackage export, PostGIS import, point clustering and direct integration with biodiversity APIs such as GBIF.
+
+homepage=https://github.com/Julien-adb/ArtskartImport
+
+repository=https://github.com/Julien-adb/ArtskartImport
+
+tracker=https://github.com/Julien-adb/ArtskartImport/issues
+
+license=GNU GPL v2
+
+hasProcessingProvider=no
+
+tags=artskart,biodiversity,species,gis,qgis,csv,postgis,gbif
+
+category=Vector
+
+icon=icon.png
+
+experimental=True
+
+deprecated=False
+
+server=False
