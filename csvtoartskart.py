@@ -63,7 +63,7 @@ class CSVtoArtskart:
         self.actions = []
 
         self.menu = self.tr(
-            "&Artskart"
+            "&Artsdatabanken"
         )
 
     def tr(
