@@ -13,14 +13,11 @@ from qgis.core import (
     QgsPointClusterRenderer
 )
 
-# Store Artskart-polygoner kan være svært lange
+# Store Artskart-geometrier
 csv.field_size_limit(1000000000)
 
 
 def find_geometry_field(fieldnames):
-    """
-    Finn geometrikolonnen automatisk.
-    """
 
     candidates = [
         "Geometri",
@@ -90,29 +87,6 @@ def apply_point_style(layer):
     layer.triggerRepaint()
 
 
-def enable_cluster(layer):
-
-    feature_count = layer.featureCount()
-
-    #
-    # Cluster bare store datasett
-    #
-    if feature_count < 5000:
-        return
-
-    renderer = QgsPointClusterRenderer()
-
-    renderer.setEmbeddedRenderer(
-        layer.renderer().clone()
-    )
-
-    layer.setRenderer(
-        renderer
-    )
-
-    layer.triggerRepaint()
-
-
 def apply_polygon_style(layer):
 
     symbol = QgsFillSymbol.createSimple(
@@ -134,6 +108,24 @@ def apply_polygon_style(layer):
     layer.triggerRepaint()
 
 
+def enable_layer_clustering(layer):
+
+    if layer.featureCount() < 5000:
+        return
+
+    cluster_renderer = QgsPointClusterRenderer()
+
+    cluster_renderer.setEmbeddedRenderer(
+        layer.renderer().clone()
+    )
+
+    layer.setRenderer(
+        cluster_renderer
+    )
+
+    layer.triggerRepaint()
+
+
 def create_layer(
     rows,
     fieldnames,
@@ -141,10 +133,10 @@ def create_layer(
     layer_name
 ):
 
-    if len(rows) == 0:
+    if not rows:
         return None
 
-    temp_file = tempfile.NamedTemporaryFile(
+    tmp = tempfile.NamedTemporaryFile(
         delete=False,
         suffix=".csv",
         mode="w",
@@ -152,7 +144,7 @@ def create_layer(
         encoding="utf-8-sig"
     )
 
-    with temp_file as f:
+    with tmp as f:
 
         writer = csv.DictWriter(
             f,
@@ -162,11 +154,9 @@ def create_layer(
 
         writer.writeheader()
 
-        writer.writerows(
-            rows
-        )
+        writer.writerows(rows)
 
-    csv_path = temp_file.name.replace(
+    csv_path = tmp.name.replace(
         "\\",
         "/"
     )
@@ -187,7 +177,7 @@ def create_layer(
     if not layer.isValid():
 
         raise Exception(
-            f"Kunne ikke laste lag '{layer_name}'."
+            f"Kunne ikke opprette lag {layer_name}"
         )
 
     QgsProject.instance().addMapLayer(
@@ -198,7 +188,11 @@ def create_layer(
 
 
 def import_artskart_csv(
-    csv_path
+    csv_path,
+    layer_name="",
+    load_points=True,
+    load_polygons=True,
+    enable_cluster=True
 ):
 
     point_rows = []
@@ -221,6 +215,7 @@ def import_artskart_csv(
         fieldnames = reader.fieldnames
 
         if not fieldnames:
+
             raise Exception(
                 "CSV-filen mangler kolonneoverskrifter."
             )
@@ -270,54 +265,66 @@ def import_artskart_csv(
                 )
 
     #
-    # Bruk filnavnet som basis
+    # Bestem lagnavn
     #
 
-    basename = Path(
-        csv_path
-    ).stem
+    if layer_name:
+
+        base_name = layer_name.strip()
+
+    else:
+
+        base_name = Path(
+            csv_path
+        ).stem
 
     point_layer_name = (
-        f"{basename}_Punkt"
+        f"{base_name}_Punkt"
     )
 
     polygon_layer_name = (
-        f"{basename}_Flater"
+        f"{base_name}_Flater"
     )
 
     #
-    # Opprett lag
+    # Punktlag
     #
 
-    point_layer = create_layer(
-        point_rows,
-        fieldnames,
-        geometry_field,
-        point_layer_name
-    )
+    point_layer = None
 
-    polygon_layer = create_layer(
-        polygon_rows,
-        fieldnames,
-        geometry_field,
-        polygon_layer_name
-    )
+    if load_points:
 
-    #
-    # Styling
-    #
-
-    if point_layer:
+        point_layer = create_layer(
+            point_rows,
+            fieldnames,
+            geometry_field,
+            point_layer_name
+        )
 
         apply_point_style(
             point_layer
         )
 
-        enable_cluster(
-            point_layer
-        )
+        if enable_cluster:
 
-    if polygon_layer:
+            enable_layer_clustering(
+                point_layer
+            )
+
+    #
+    # Flatelag
+    #
+
+    polygon_layer = None
+
+    if load_polygons:
+
+        polygon_layer = create_layer(
+            polygon_rows,
+            fieldnames,
+            geometry_field,
+            polygon_layer_name
+        )
 
         apply_polygon_style(
             polygon_layer
@@ -330,11 +337,13 @@ def import_artskart_csv(
     loaded = 0
 
     if point_layer:
+
         loaded += (
             point_layer.featureCount()
         )
 
     if polygon_layer:
+
         loaded += (
             polygon_layer.featureCount()
         )
@@ -366,6 +375,9 @@ def import_artskart_csv(
             point_layer_name,
 
         "polygon_layer_name":
-            polygon_layer_name
+            polygon_layer_name,
+
+        "cluster_enabled":
+            enable_cluster
 
     }

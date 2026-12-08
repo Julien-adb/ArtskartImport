@@ -3,27 +3,37 @@ from collections.abc import Callable
 
 from qgis.core import QgsSettings
 from qgis.gui import QgisInterface
+
 from qgis.PyQt.QtCore import (
     QCoreApplication,
     QLocale,
     QTranslator
 )
+
 from qgis.PyQt.QtGui import QIcon
+
 from qgis.PyQt.QtWidgets import (
     QAction,
-    QWidget,
-    QFileDialog,
     QMessageBox
+)
+
+from .csvtoartskart_dialog import (
+    CSVtoArtskartDialog
 )
 
 
 class CSVtoArtskart:
-    """QGIS Plugin Implementation."""
 
-    def __init__(self, iface: QgisInterface):
+    def __init__(
+        self,
+        iface: QgisInterface
+    ):
 
         self.iface = iface
-        self.plugin_dir = Path(__file__).parent
+
+        self.plugin_dir = Path(
+            __file__
+        ).parent
 
         locale = str(
             QgsSettings().value(
@@ -53,10 +63,13 @@ class CSVtoArtskart:
         self.actions = []
 
         self.menu = self.tr(
-            "&Artsdatabanken"
+            "&Artskart"
         )
 
-    def tr(self, message):
+    def tr(
+        self,
+        message
+    ):
 
         return QCoreApplication.translate(
             "CSVtoArtskart",
@@ -71,12 +84,12 @@ class CSVtoArtskart:
         enabled_flag=True,
         add_to_menu=True,
         add_to_toolbar=True,
-        status_tip=None,
-        whats_this=None,
-        parent=None,
+        parent=None
     ):
 
-        icon = QIcon(icon_path)
+        icon = QIcon(
+            icon_path
+        )
 
         action = QAction(
             icon,
@@ -92,17 +105,8 @@ class CSVtoArtskart:
             enabled_flag
         )
 
-        if status_tip:
-            action.setStatusTip(
-                status_tip
-            )
-
-        if whats_this:
-            action.setWhatsThis(
-                whats_this
-            )
-
         if add_to_toolbar:
+
             self.iface.addToolBarIcon(
                 action
             )
@@ -123,14 +127,14 @@ class CSVtoArtskart:
     def initGui(self):
 
         icon_path = str(
-            Path(__file__).parent
-            / "icon.png"
+            self.plugin_dir /
+            "icon.png"
         )
 
         self.add_action(
             icon_path,
             text=self.tr(
-                "Import Artskart CSV"
+                "Import Artskart 3 CSV"
             ),
             callback=self.run,
             parent=self.iface.mainWindow()
@@ -151,14 +155,25 @@ class CSVtoArtskart:
 
     def run(self):
 
-        csv_path, _ = QFileDialog.getOpenFileName(
-            self.iface.mainWindow(),
-            "Velg Artskart CSV-fil",
-            "",
-            "CSV (*.csv)"
+        dlg = CSVtoArtskartDialog(
+            self.iface.mainWindow()
         )
 
-        if not csv_path:
+        result = dlg.exec()
+
+        if not result:
+            return
+
+        values = dlg.get_values()
+
+        if not values["csv_path"]:
+
+            QMessageBox.warning(
+                self.iface.mainWindow(),
+                "Artskart Import",
+                "Velg en Artskart CSV-fil."
+            )
+
             return
 
         try:
@@ -167,27 +182,153 @@ class CSVtoArtskart:
                 import_artskart_csv
             )
 
-            result = import_artskart_csv(
-                csv_path
+            import_result = (
+                import_artskart_csv(
+                    csv_path=values[
+                        "csv_path"
+                    ],
+
+                    layer_name=values[
+                        "layer_name"
+                    ],
+
+                    load_points=values[
+                        "load_points"
+                    ],
+
+                    load_polygons=values[
+                        "load_polygons"
+                    ],
+
+                    enable_cluster=values[
+                        "enable_cluster"
+                    ]
+                )
             )
+
+            #
+            # GeoPackage
+            #
+
+            if values["storage"] == "gpkg":
+
+                QMessageBox.information(
+                    self.iface.mainWindow(),
+                    "GeoPackage",
+                    (
+                        "GeoPackage-støtte "
+                        "kommer i neste versjon.\n\n"
+                        f"Valgt fil:\n"
+                        f"{values['gpkg_path']}"
+                    )
+                )
+
+            #
+            # PostGIS
+            #
+
+            elif values["storage"] == "postgis":
+
+                QMessageBox.information(
+                    self.iface.mainWindow(),
+                    "PostGIS",
+                    (
+                        "PostGIS-støtte "
+                        "kommer i neste versjon.\n\n"
+                        f"Tilkobling:\n"
+                        f"{values['connection']}"
+                    )
+                )
+
+            #
+            # Åpne attributtabell
+            #
+
+            if values[
+                "open_attribute_table"
+            ]:
+
+                if import_result[
+                    "point_layer"
+                ]:
+
+                    self.iface.showAttributeTable(
+                        import_result[
+                            "point_layer"
+                        ]
+                    )
+
+                elif import_result[
+                    "polygon_layer"
+                ]:
+
+                    self.iface.showAttributeTable(
+                        import_result[
+                            "polygon_layer"
+                        ]
+                    )
+
+            #
+            # Statistikk
+            #
+
+            csv_name = Path(
+                values["csv_path"]
+            ).name
+
+            msg = (
+
+                f"Import fullført\n\n"
+
+                f"CSV-fil:\n"
+                f"{csv_name}\n\n"
+
+                f"Punktlag:\n"
+                f"{import_result['point_layer_name']}\n\n"
+
+                f"Flatelag:\n"
+                f"{import_result['polygon_layer_name']}\n\n"
+
+                f"Totalt antall objekter:\n"
+                f"{import_result['total']}\n\n"
+
+                f"Punkt:\n"
+                f"{import_result['points']}\n\n"
+
+                f"Flater:\n"
+                f"{import_result['polygons']}\n\n"
+
+                f"Ukjente:\n"
+                f"{import_result['unknown']}\n\n"
+
+                f"Lastet inn:\n"
+                f"{import_result['loaded']}"
+            )
+
+            if values["storage"] == "gpkg":
+
+                msg += (
+                    f"\n\nGeoPackage:\n"
+                    f"{values['gpkg_path']}"
+                )
+
+            if values["storage"] == "postgis":
+
+                msg += (
+                    f"\n\nPostGIS connection:\n"
+                    f"{values['connection']}"
+                )
 
             QMessageBox.information(
                 self.iface.mainWindow(),
-                "Artskart import",
-                (
-                    f"Import fullført\n\n"
-                    f"Totalt: {result['total']}\n"
-                    f"Punkt: {result['points']}\n"
-                    f"Flater: {result['polygons']}\n"
-                    f"Ukjente: {result['unknown']}\n"
-                    f"Lastet inn: {result['loaded']}"
-                )
+                "Artskart Import",
+                msg
             )
 
         except Exception as ex:
 
             QMessageBox.critical(
                 self.iface.mainWindow(),
-                "Artskart Import",
+                "Artskart Import feilet",
                 str(ex)
             )
